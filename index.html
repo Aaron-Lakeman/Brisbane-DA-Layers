@@ -70,7 +70,7 @@
             padding: 8px 12px;
             border-radius: 4px;
             display: none;
-            max-width: 380px;
+            max-width: 360px;
             line-height: 1.4;
         }
     </style>
@@ -89,50 +89,5 @@
         var errors = [];
         function addError(msg) {
             console.error(msg);
-            errors.push(String(msg));
-            var banner = document.getElementById('status-banner');
-            if (banner) {
-                banner.style.display = 'block';
-                banner.innerHTML = errors.join('<br>');
-            }
-        }
-
-        window.onerror = function(message, source, lineno) {
-            addError(message + ' (line ' + lineno + ')');
-        };
-
-        function getProp(props, keys) {
-            if (!props) return undefined;
-            for (var i = 0; i < keys.length; i++) {
-                var k = keys[i];
-                if (props[k] !== undefined && props[k] !== null && props[k] !== "") {
-                    return props[k];
-                }
-            }
-            return undefined;
-        }
-
-        function getWeekdayColor(headway) {
-            var val = Number(headway);
-            if (!isFinite(val)) return "#7f8c8d";
-            if (val <= 10) return "#006837"; // Up to 10 min
-            if (val <= 15) return "#31a354"; // 11 - 15 min
-            return "#ff7f00";                // 16 - 20 min
-        }
-
-        try {
-            if (typeof L === 'undefined') {
-                addError('Leaflet failed to load. Check internet/firewall access to cdn.jsdelivr.net.');
-            } else {
-                L.TileLayer.prototype.options.referrerPolicy = 'strict-origin-when-cross-origin';
-
-                var map = L.map('map').setView([-27.4698, 153.0251], 12);
-
-                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                    maxZoom: 19,
-                    attribution: '&copy; OpenStreetMap contributors'
-                }).addTo(map);
-
-                var overlayLayers = {};
-                var layerControl = L.control.layers(null, overlayLayers, { collapsed: false }).addTo(map);
-                var boundsGroup = L.featureGroup();
+            errors.push(msg);
+            var banner = document.getElementById('status-
