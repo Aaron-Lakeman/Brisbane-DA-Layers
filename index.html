@@ -109,10 +109,9 @@
         function getWeekdayColor(headway) {
             var val = Number(headway);
             if (!isFinite(val)) return "#7f8c8d";
-            if (val <= 10) return "#006837"; // <= 10 min (most frequent)
-            if (val <= 15) return "#31a354"; // 11-15 min
-            if (val <= 20) return "#ff7f00"; // 16-20 min
-            return "#d7191c";                // > 20 min
+            if (val <= 10) return "#006837"; // Up to 10 min
+            if (val <= 15) return "#31a354"; // 11 - 15 min
+            return "#ff7f00";                // 16 - 20 min
         }
 
         if (typeof L === 'undefined') {
@@ -156,117 +155,3 @@
                     placeholder: 'Search Brisbane address or suburb...',
                     defaultMarkGeocode: true
                 }).addTo(map);
-            }
-
-            var catchmentPromise = fetch('Frequent_PT_Catchment.geojson')
-                .then(function(response) {
-                    if (!response.ok) throw new Error('HTTP ' + response.status + ' loading Frequent_PT_Catchment.geojson');
-                    return response.json();
-                })
-                .then(function(data) {
-                    var count = (data && data.features) ? data.features.length : 0;
-                    console.log('Loaded Frequent_PT_Catchment.geojson features:', count);
-                    if (count === 0) {
-                        addError('Frequent_PT_Catchment.geojson has 0 features.');
-                        return;
-                    }
-
-                    catchmentLayer = L.geoJSON(data, {
-                        style: {
-                            color: "#1f78b4",
-                            fillColor: "#3388ff",
-                            weight: 1.5,
-                            fillOpacity: 0.25
-                        },
-                        onEachFeature: function(feature, layer) {
-                            layer.bindTooltip("Frequent PT Catchment", { sticky: true });
-                        }
-                    }).addTo(map);
-
-                    layerControl.addOverlay(catchmentLayer, "Frequent PT Catchment");
-                    boundsGroup.addLayer(catchmentLayer);
-                    keepStopsOnTop();
-                })
-                .catch(function(err) {
-                    addError(err.message);
-                });
-
-            var stopsPromise = fetch('Frequent_PT_Stop.geojson')
-                .then(function(response) {
-                    if (!response.ok) throw new Error('HTTP ' + response.status + ' loading Frequent_PT_Stop.geojson');
-                    return response.json();
-                })
-                .then(function(data) {
-                    var count = (data && data.features) ? data.features.length : 0;
-                    console.log('Loaded Frequent_PT_Stop.geojson features:', count);
-                    if (count === 0) {
-                        addError('Frequent_PT_Stop.geojson has 0 features.');
-                        return;
-                    }
-
-                    stopsLayer = L.geoJSON(data, {
-                        pointToLayer: function(feature, latlng) {
-                            var props = feature.properties || {};
-                            var wkday = getProp(props, ["max_weekday_headway", "MAX_WEEKDAY_HEADWAY"]);
-                            return L.circleMarker(latlng, {
-                                radius: 5.5,
-                                fillColor: getWeekdayColor(wkday),
-                                color: "#222222",
-                                weight: 1,
-                                opacity: 1,
-                                fillOpacity: 0.92
-                            });
-                        },
-                        onEachFeature: function(feature, layer) {
-                            var props = feature.properties || {};
-                            var stopName = getProp(props, ["stop_name", "STOP_NAME"]) || "Frequent PT Stop";
-                            var wkend = getProp(props, ["max_weekend_headway", "MAX_WEEKEND_HEADWAY"]);
-                            var wkendText = (wkend !== undefined)
-                                ? "Max weekend headway: " + wkend + " min"
-                                : "Max weekend headway: N/A";
-
-                            layer.bindTooltip(
-                                "<b>" + stopName + "</b><br>" + wkendText,
-                                { sticky: true }
-                            );
-                        }
-                    }).addTo(map);
-
-                    keepStopsOnTop();
-                    layerControl.addOverlay(stopsLayer, "Frequent PT Stops");
-                    boundsGroup.addLayer(stopsLayer);
-                })
-                .catch(function(err) {
-                    addError(err.message);
-                });
-
-            Promise.all([catchmentPromise, stopsPromise]).then(function() {
-                keepStopsOnTop();
-                fitToLoadedLayers();
-            });
-
-            var legend = L.control({ position: 'bottomright' });
-            legend.onAdd = function() {
-                var div = L.DomUtil.create('div', 'legend');
-                div.innerHTML = '<h4>Catchment</h4>';
-                div.innerHTML += '<div class="legend-item"><div class="legend-color" style="background: #3388ff; border-color: #1f78b4;"></div> Frequent PT Catchment</div>';
-
-                div.innerHTML += '<h4>Max Weekday Headway</h4>';
-                var grades = [
-                    { label: "Up to 10 min", color: "#006837" },
-                    { label: "11 - 15 min", color: "#31a354" },
-                    { label: "16 - 20 min", color: "#ff7f00" },
-                    { label: "Over 20 min", color: "#d7191c" }
-                ];
-                for (var i = 0; i < grades.length; i++) {
-                    div.innerHTML +=
-                        '<div class="legend-item"><div class="legend-circle" style="background:' +
-                        grades[i].color + ';"></div>' + grades[i].label + '</div>';
-                }
-                return div;
-            };
-            legend.addTo(map);
-        }
-    </script>
-</body>
-</html>
