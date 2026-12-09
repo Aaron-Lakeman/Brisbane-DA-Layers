@@ -90,4 +90,185 @@
         function addError(msg) {
             console.error(msg);
             errors.push(msg);
-            var banner = document.getElementById('status-
+            var banner = document.getElementById('status-banner');
+            banner.style.display = 'block';
+            banner.innerHTML = errors.join('<br>');
+        }
+
+        function getProp(props, keys) {
+            if (!props) return undefined;
+            for (var i = 0; i < keys.length; i++) {
+                var k = keys[i];
+                if (props[k] !== undefined && props[k] !== null && props[k] !== "") {
+                    return props[k];
+                }
+            }
+            return undefined;
+        }
+
+        function getWeekdayColor(headway) {
+            var val = Number(headway);
+            if (!isFinite(val)) return "#7f8c8d";
+            if (val <= 10) return "#006837"; // <= 10 min (most frequent)
+            if (val <= 15) return "#31a354"; // 11-15 min
+            return "#ff7f00";                // 16-20 min
+        }
+
+        if (typeof L === 'undefined') {
+            addError('Leaflet failed to load. Check internet/firewall access to cdn.jsdelivr.net.');
+        } else {
+            L.TileLayer.prototype.options.referrerPolicy = 'strict-origin-when-cross-origin';
+
+            var map = L.map('map').setView([-27.4698, 153.0251], 12);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+
+            var overlayLayers = {};
+            var layerControl = L.control.layers(null, overlayLayers, { collapsed: false }).addTo(map);
+            var boundsGroup = L.featureGroup();
+            var catchmentLayer = null;
+            var stopsLayer = null;
+
+            function keepStopsOnTop() {
+                if (stopsLayer && map.hasLayer(stopsLayer)) {
+                    stopsLayer.bringToFront();
+                }
+            }
+
+            map.on('overlayadd', keepStopsOnTop);
+
+            function fitToLoadedLayers() {
+                if (boundsGroup.getLayers().length > 0) {
+                    var b = boundsGroup.getBounds();
+                    if (b.isValid()) {
+                        map.fitBounds(b.pad(0.05));
+                    }
+                }
+            }
+
+            if (L.Control && L.Control.geocoder) {
+                L.Control.geocoder({
+                    position: 'topleft',
+                    placeholder: 'Search Brisbane address or suburb...',
+                    defaultMarkGeocode: true
+                }).addTo(map);
+            }
+
+            var catchmentPromise = fetch('Frequent_PT_Catchment.geojson')
+                .then(function(response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status + ' loading Frequent_PT_Catchment.geojson');
+                    return response.json();
+                })
+                .then(function(data) {
+                    var count = (data && data.features) ? data.features.length : 0;
+                    console.log('Loaded Frequent_PT_Catchment.geojson features:', count);
+                    if (count === 0) {
+                        addError('Frequent_PT_Catchment.geojson has 0 features.');
+                        return;
+                    }
+
+                    catchmentLayer = L.geoJSON(data, {
+                        style: {
+                            color: "#1f78b4",
+                            fillColor: "#3388ff",
+                            weight: 1.5,
+                            fillOpacity: 0.25
+                        },
+                        onEachFeature: function(feature, layer) {
+                            layer.bindTooltip("Frequent PT Catchment", { sticky: true });
+                        }
+                    }).addTo(map);
+
+                    layerControl.addOverlay(catchmentLayer, "Frequent PT Catchment");
+                    boundsGroup.addLayer(catchmentLayer);
+                    keepStopsOnTop();
+                })
+                .catch(function(err) {
+                    addError(err.message);
+                });
+
+            var stopsPromise = fetch('Frequent_PT_Stop.geojson')
+                .then(function(response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status + ' loading Frequent_PT_Stop.geojson');
+                    return response.json();
+                })
+                .then(function(data) {
+                    var count = (data && data.features) ? data.features.length : 0;
+                    console.log('Loaded Frequent_PT_Stop.geojson features:', count);
+                    if (count === 0) {
+                        addError('Frequent_PT_Stop.geojson has 0 features.');
+                        return;
+                    }
+
+                    stopsLayer = L.geoJSON(data, {
+                        pointToLayer: function(feature, latlng) {
+                            var props = feature.properties || {};
+                            var wkday = getProp(props, ["max_weekday_headway", "MAX_WEEKDAY_HEADWAY"]);
+                            return L.circleMarker(latlng, {
+                                radius: 5.5,
+                                fillColor: getWeekdayColor(wkday),
+                                color: "#222222",
+                                weight: 1,
+                                opacity: 1,
+                                fillOpacity: 0.92
+                            });
+                        },
+                        onEachFeature: function(feature, layer) {
+                            var props = feature.properties || {};
+                            var stopName = getProp(props, ["stop_name", "STOP_NAME"]) || "Frequent PT Stop";
+                            var wkday = getProp(props, ["max_weekday_headway", "MAX_WEEKDAY_HEADWAY"]);
+                            var wkend = getProp(props, ["max_weekend_headway", "MAX_WEEKEND_HEADWAY"]);
+                            var wkdayText = (wkday !== undefined)
+                                ? "Max weekday headway: " + wkday + " min"
+                                : "Max weekday headway: N/A";
+                            var wkendText = (wkend !== undefined)
+                                ? "Max weekend headway: " + wkend + " min"
+                                : "Max weekend headway: N/A";
+
+                            layer.bindTooltip(
+                                "<b>" + stopName + "</b><br>" + wkdayText + "<br>" + wkendText,
+                                { sticky: true }
+                            );
+                        }
+                    }).addTo(map);
+
+                    keepStopsOnTop();
+                    layerControl.addOverlay(stopsLayer, "Frequent PT Stops");
+                    boundsGroup.addLayer(stopsLayer);
+                })
+                .catch(function(err) {
+                    addError(err.message);
+                });
+
+            Promise.all([catchmentPromise, stopsPromise]).then(function() {
+                keepStopsOnTop();
+                fitToLoadedLayers();
+            });
+
+            var legend = L.control({ position: 'bottomright' });
+            legend.onAdd = function() {
+                var div = L.DomUtil.create('div', 'legend');
+                div.innerHTML = '<h4>Catchment</h4>';
+                div.innerHTML += '<div class="legend-item"><div class="legend-color" style="background: #3388ff; border-color: #1f78b4;"></div> Frequent PT Catchment</div>';
+
+                div.innerHTML += '<h4>Max Weekday Headway</h4>';
+                var grades = [
+                    { label: "Up to 10 min", color: "#006837" },
+                    { label: "11 - 15 min", color: "#31a354" },
+                    { label: "16 - 20 min", color: "#ff7f00" }
+                ];
+                for (var i = 0; i < grades.length; i++) {
+                    div.innerHTML +=
+                        '<div class="legend-item"><div class="legend-circle" style="background:' +
+                        grades[i].color + ';"></div>' + grades[i].label + '</div>';
+                }
+                return div;
+            };
+            legend.addTo(map);
+        }
+    </script>
+</body>
+</html>
