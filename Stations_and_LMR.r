@@ -511,10 +511,6 @@ included_stops_layer <- stops_7856 |>
   dplyr::mutate(catchment_group = "Frequent PT") |>
   sf::st_transform(4326)
 
-# Quick sanity check before writing
-print(sf::st_bbox(frequent_pt_layer))
-print(sf::st_bbox(included_stops_layer))
-
 # Export layers to GeoJSON files within the project folder
 sf::st_write(frequent_pt_layer, "Frequent_PT_Catchment.geojson", delete_dsn = TRUE)
 sf::st_write(included_stops_layer, "Frequent_PT_Stop.geojson", delete_dsn = TRUE)
