@@ -70,7 +70,7 @@
             padding: 8px 12px;
             border-radius: 4px;
             display: none;
-            max-width: 360px;
+            max-width: 380px;
             line-height: 1.4;
         }
     </style>
@@ -89,11 +89,17 @@
         var errors = [];
         function addError(msg) {
             console.error(msg);
-            errors.push(msg);
+            errors.push(String(msg));
             var banner = document.getElementById('status-banner');
-            banner.style.display = 'block';
-            banner.innerHTML = errors.join('<br>');
+            if (banner) {
+                banner.style.display = 'block';
+                banner.innerHTML = errors.join('<br>');
+            }
         }
+
+        window.onerror = function(message, source, lineno) {
+            addError(message + ' (line ' + lineno + ')');
+        };
 
         function getProp(props, keys) {
             if (!props) return undefined;
@@ -114,44 +120,19 @@
             return "#ff7f00";                // 16 - 20 min
         }
 
-        if (typeof L === 'undefined') {
-            addError('Leaflet failed to load. Check internet/firewall access to cdn.jsdelivr.net.');
-        } else {
-            L.TileLayer.prototype.options.referrerPolicy = 'strict-origin-when-cross-origin';
+        try {
+            if (typeof L === 'undefined') {
+                addError('Leaflet failed to load. Check internet/firewall access to cdn.jsdelivr.net.');
+            } else {
+                L.TileLayer.prototype.options.referrerPolicy = 'strict-origin-when-cross-origin';
 
-            var map = L.map('map').setView([-27.4698, 153.0251], 12);
+                var map = L.map('map').setView([-27.4698, 153.0251], 12);
 
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                maxZoom: 19,
-                attribution: '&copy; OpenStreetMap contributors'
-            }).addTo(map);
-
-            var overlayLayers = {};
-            var layerControl = L.control.layers(null, overlayLayers, { collapsed: false }).addTo(map);
-            var boundsGroup = L.featureGroup();
-            var catchmentLayer = null;
-            var stopsLayer = null;
-
-            function keepStopsOnTop() {
-                if (stopsLayer && map.hasLayer(stopsLayer)) {
-                    stopsLayer.bringToFront();
-                }
-            }
-
-            map.on('overlayadd', keepStopsOnTop);
-
-            function fitToLoadedLayers() {
-                if (boundsGroup.getLayers().length > 0) {
-                    var b = boundsGroup.getBounds();
-                    if (b.isValid()) {
-                        map.fitBounds(b.pad(0.05));
-                    }
-                }
-            }
-
-            if (L.Control && L.Control.geocoder) {
-                L.Control.geocoder({
-                    position: 'topleft',
-                    placeholder: 'Search Brisbane address or suburb...',
-                    defaultMarkGeocode: true
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 19,
+                    attribution: '&copy; OpenStreetMap contributors'
                 }).addTo(map);
+
+                var overlayLayers = {};
+                var layerControl = L.control.layers(null, overlayLayers, { collapsed: false }).addTo(map);
+                var boundsGroup = L.featureGroup();
