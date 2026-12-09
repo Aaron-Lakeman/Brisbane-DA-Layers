@@ -4,18 +4,21 @@
     <meta charset="utf-8">
     <title>Brisbane Frequent Public Transport Map</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    
+
     <!-- Leaflet CSS -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    
-    <!-- Leaflet Control Geocoder CSS (Free Address Search) -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+
+    <!-- Leaflet Control Geocoder CSS -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet-control-geocoder@2.4.0/dist/Control.Geocoder.css" />
 
     <style>
-        body, html { margin: 0; padding: 0; height: 100%; width: 100%; }
-        #map { height: 100%; width: 100%; }
+        html, body, #map {
+            height: 100%;
+            width: 100%;
+            margin: 0;
+            padding: 0;
+        }
 
-        /* Custom Legend Styling */
         .legend {
             background: white;
             padding: 10px 14px;
@@ -52,66 +55,136 @@
             border: 2px solid #ffffff;
             box-shadow: 0 0 2px rgba(0,0,0,0.5);
         }
+        #status-banner {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            z-index: 1000;
+            background: rgba(180, 25, 25, 0.92);
+            color: #fff;
+            font-family: Arial, sans-serif;
+            font-size: 12px;
+            padding: 8px 12px;
+            border-radius: 4px;
+            display: none;
+            max-width: 340px;
+        }
     </style>
 </head>
 <body>
-
+    <div id="status-banner"></div>
     <div id="map"></div>
 
     <!-- Leaflet JS -->
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+
     <!-- Leaflet Control Geocoder JS -->
-    <script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/leaflet-control-geocoder@2.4.0/dist/Control.Geocoder.js"></script>
 
     <script>
-        // Bypass local OpenStreetMap tile restrictions
-        L.TileLayer.prototype.options.referrerPolicy = 'strict-origin-when-cross-origin';
+        function showError(msg) {
+            console.error(msg);
+            var banner = document.getElementById('status-banner');
+            banner.style.display = 'block';
+            banner.textContent = msg;
+        }
 
-        // Centered over Brisbane
-        var map = L.map('map').setView([-27.4698, 153.0251], 12);
+        if (typeof L === 'undefined') {
+            showError('Leaflet failed to load. Check internet/firewall access to cdn.jsdelivr.net.');
+        } else {
+            L.TileLayer.prototype.options.referrerPolicy = 'strict-origin-when-cross-origin';
 
-        // Add OpenStreetMap base layer
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-            maxZoom: 19,
-            attribution: '&copy; OpenStreetMap contributors'
-        }).addTo(map);
+            var map = L.map('map').setView([-27.4698, 153.0251], 12);
 
-        // Initialize Layer Control
-        var overlayLayers = {};
-        var layerControl = L.control.layers(null, overlayLayers, {collapsed: false}).addTo(map);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
 
-        // 1. FREE KEYLESS ADDRESS SEARCH CONTROL (Nominatim)
-        L.Control.geocoder({
-            position: 'topleft',
-            placeholder: 'Search Brisbane address or suburb...',
-            defaultMarkGeocode: true
-        }).addTo(map);
+            var overlayLayers = {};
+            var layerControl = L.control.layers(null, overlayLayers, { collapsed: false }).addTo(map);
 
-        // 2. LOAD FREQUENT PT CATCHMENT GEOJSON (Polygons)
-        fetch('Frequent_PT_Catchment.geojson')
-            .then(response => {
-                if (!response.ok) throw new Error('Failed to load Frequent_PT_Catchment.geojson');
-                return response.json();
-            })
-            .then(data => {
-                var catchmentLayer = L.geoJSON(data, {
-                    style: {
-                        color: "#1f78b4",
-                        fillColor: "#3388ff",
-                        weight: 1.5,
-                        fillOpacity: 0.28
-                    },
-                    onEachFeature: function (feature, layer) {
-                        var props = feature.properties || {};
-                        var label = props.stop_name || props.STOP_NAME || props.name || "Frequent PT Catchment";
-                        layer.bindTooltip("<b>" + label + "</b><br>Frequent PT Catchment", { sticky: true });
-                    }
+            if (L.Control && L.Control.geocoder) {
+                L.Control.geocoder({
+                    position: 'topleft',
+                    placeholder: 'Search Brisbane address or suburb...',
+                    defaultMarkGeocode: true
                 }).addTo(map);
+            }
 
-                layerControl.addOverlay(catchmentLayer, "Frequent PT Catchment");
-            })
-            .catch(error => console.error(error));
+            fetch('Frequent_PT_Catchment.geojson')
+                .then(function(response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status + ' loading Frequent_PT_Catchment.geojson');
+                    return response.json();
+                })
+                .then(function(data) {
+                    var catchmentLayer = L.geoJSON(data, {
+                        style: {
+                            color: "#1f78b4",
+                            fillColor: "#3388ff",
+                            weight: 1.5,
+                            fillOpacity: 0.28
+                        },
+                        onEachFeature: function(feature, layer) {
+                            var props = feature.properties || {};
+                            var label = props.layer_name || props.stop_name || "Frequent PT Catchment";
+                            var countText = props.stop_count ? "<br>Stops: " + props.stop_count : "";
+                            layer.bindTooltip("<b>" + label + "</b>" + countText, { sticky: true });
+                        }
+                    }).addTo(map);
 
-        // 3. LOAD FREQUENT PT STOPS GEOJSON (Points rendered as Circle Markers)
-        fetch('
+                    layerControl.addOverlay(catchmentLayer, "Frequent PT Catchment");
+                })
+                .catch(function(err) {
+                    showError(err.message);
+                });
+
+            fetch('Frequent_PT_Stop.geojson')
+                .then(function(response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status + ' loading Frequent_PT_Stop.geojson');
+                    return response.json();
+                })
+                .then(function(data) {
+                    var stopsLayer = L.geoJSON(data, {
+                        pointToLayer: function(feature, latlng) {
+                            return L.circleMarker(latlng, {
+                                radius: 5,
+                                fillColor: "#e31a1c",
+                                color: "#ffffff",
+                                weight: 1.5,
+                                opacity: 1,
+                                fillOpacity: 0.9
+                            });
+                        },
+                        onEachFeature: function(feature, layer) {
+                            var props = feature.properties || {};
+                            var stopName = props.stop_name || props.STOP_NAME || "Frequent PT Stop";
+                            var stopId = props.stop_id || props.STOP_ID || "";
+                            var wkday = props.max_weekday_headway ? "<br>Max weekday headway: " + props.max_weekday_headway + " min" : "";
+                            layer.bindTooltip(
+                                "<b>" + stopName + "</b>" + (stopId ? " (" + stopId + ")" : "") + wkday,
+                                { sticky: true }
+                            );
+                        }
+                    }).addTo(map);
+
+                    stopsLayer.bringToFront();
+                    layerControl.addOverlay(stopsLayer, "Frequent PT Stops");
+                })
+                .catch(function(err) {
+                    showError(err.message);
+                });
+
+            var legend = L.control({ position: 'bottomright' });
+            legend.onAdd = function() {
+                var div = L.DomUtil.create('div', 'legend');
+                div.innerHTML = '<h4>Map Layers</h4>';
+                div.innerHTML += '<div class="legend-item"><div class="legend-circle" style="background: #e31a1c;"></div> Frequent PT Stop</div>';
+                div.innerHTML += '<div class="legend-item"><div class="legend-color" style="background: #3388ff; border-color: #1f78b4;"></div> Frequent PT Catchment</div>';
+                return div;
+            };
+            legend.addTo(map);
+        }
+    </script>
+</body>
+</html>
