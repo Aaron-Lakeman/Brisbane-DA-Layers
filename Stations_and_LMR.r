@@ -489,23 +489,32 @@ sf::st_write(
   quiet = TRUE
 )
 
-# Union polygons into one feature
-frequent_pt_union <- st_union(walk_catchments_400m)
+# Clean valid polygons before unioning
+valid_catchments <- walk_catchments_400m |>
+  dplyr::filter(!sf::st_is_empty(geometry)) |>
+  sf::st_make_valid()
 
-frequent_pt_layer <- st_sf(
+frequent_pt_union <- sf::st_union(valid_catchments) |>
+  sf::st_make_valid()
+
+frequent_pt_layer <- sf::st_sf(
   layer_name = "Frequent PT",
   stop_count = nrow(stops_7856),
-  area_km2 = as.numeric(st_area(frequent_pt_union))/1e6,
-  geometry = st_sfc(frequent_pt_union, crs = st_crs(walk_catchments_400m))
-) |> 
+  area_km2 = as.numeric(sf::st_area(frequent_pt_union)) / 1e6,
+  geometry = sf::st_sfc(frequent_pt_union, crs = sf::st_crs(valid_catchments))
+) |>
   sf::st_transform(4326)
 
-# Separate points layer of all included qualifying stops
-included_stops_layer <- stops_7856 |> 
-  filter(!st_is_empty(geometry)) |> 
-  mutate(catchment_group = "Frequent PT") |> 
+included_stops_layer <- stops_7856 |>
+  dplyr::filter(!sf::st_is_empty(geometry)) |>
+  sf::st_make_valid() |>
+  dplyr::mutate(catchment_group = "Frequent PT") |>
   sf::st_transform(4326)
+
+# Quick sanity check before writing
+print(sf::st_bbox(frequent_pt_layer))
+print(sf::st_bbox(included_stops_layer))
 
 # Export layers to GeoJSON files within the project folder
-st_write(frequent_pt_layer, "Frequent_PT_Catchment.geojson", delete_dsn = TRUE)
-st_write(included_stops_layer, "Frequent_PT_Stop.geojson", delete_dsn = TRUE)
+sf::st_write(frequent_pt_layer, "Frequent_PT_Catchment.geojson", delete_dsn = TRUE)
+sf::st_write(included_stops_layer, "Frequent_PT_Stop.geojson", delete_dsn = TRUE)
