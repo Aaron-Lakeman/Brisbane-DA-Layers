@@ -497,12 +497,14 @@ frequent_pt_layer <- st_sf(
   stop_count = nrow(stops_7856),
   area_km2 = as.numeric(st_area(frequent_pt_union))/1e6,
   geometry = st_sfc(frequent_pt_union, crs = st_crs(walk_catchments_400m))
-)
+) |> 
+  sf::st_transform(4326)
 
 # Separate points layer of all included qualifying stops
 included_stops_layer <- stops_7856 |> 
   filter(!st_is_empty(geometry)) |> 
-  mutate(catchment_group = "Frequent PT")
+  mutate(catchment_group = "Frequent PT") |> 
+  sf::st_transform(4326)
 
 # Export layers to GeoJSON files within the project folder
 st_write(frequent_pt_layer, "Frequent_PT_Catchment.geojson", delete_dsn = TRUE)
